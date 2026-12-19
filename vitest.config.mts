@@ -4,7 +4,7 @@ import packageJson from './package.json';
 export default defineConfig({
   test: {
     name: packageJson.name,
-    exclude: ['./benchmarks/**/*', './tests/types/**/*', '.yarn/**/*'],
+    exclude: ['./benchmarks/**/*', './tests/types/**/*', '.yarn/**/*', '**/node_modules/**'],
     coverage: {
       provider: 'istanbul',
       include: ['src/**/*'],

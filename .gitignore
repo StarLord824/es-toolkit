@@ -13,6 +13,8 @@
 .pnp.loader.mjs
 
 node_modules
+.stryker-tmp/
+reports/
 coverage
 dist
 .junit
