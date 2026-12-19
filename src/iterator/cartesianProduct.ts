@@ -40,6 +40,83 @@ export function cartesianProduct<T extends Array<Iterator<unknown>>>(
   let firstValue: unknown;
   let state: 'initial' | 'active' | 'done' = 'initial';
 
+  function bufferSource(source: Iterator<unknown>) {
+    const pool: unknown[] = [];
+    let step = source.next();
+
+    while (!step.done) {
+      pool.push(step.value);
+      step = source.next();
+    }
+
+    return pool;
+  }
+
+  function initialize(): 'empty-product' | 'finished' | 'ready' {
+    state = 'active';
+
+    if (sources.length === 0) {
+      state = 'done';
+      return 'empty-product';
+    }
+
+    for (let index = 1; index < sources.length; index++) {
+      pools.push(bufferSource(sources[index]));
+    }
+
+    if (pools.some(pool => pool.length === 0)) {
+      return 'finished';
+    }
+
+    const step = sources[0].next();
+
+    if (step.done) {
+      return 'finished';
+    }
+
+    firstValue = step.value;
+    indices.push(...pools.map(() => 0));
+    return 'ready';
+  }
+
+  function createTuple() {
+    const tuple = new Array(sources.length);
+    tuple[0] = firstValue;
+
+    for (let index = 0; index < indices.length; index++) {
+      tuple[index + 1] = pools[index][indices[index]];
+    }
+
+    return tuple as Tuple;
+  }
+
+  function advance() {
+    // Advance the odometer; when it wraps all the way, pull the next
+    // element from the first source.
+    let position = indices.length - 1;
+
+    while (position >= 0) {
+      indices[position]++;
+
+      if (indices[position] < pools[position].length) {
+        break;
+      }
+
+      indices[position] = 0;
+      position--;
+    }
+
+    if (position < 0) {
+      const step = sources[0].next();
+
+      if (step.done) {
+        state = 'done';
+      } else {
+        firstValue = step.value;
+      }
+    }
+  }
+
   return iterator(
     function () {
       if (state === 'done') {
@@ -47,75 +124,20 @@ export function cartesianProduct<T extends Array<Iterator<unknown>>>(
       }
 
       if (state === 'initial') {
-        state = 'active';
+        const initialization = initialize();
 
-        if (sources.length === 0) {
-          state = 'done';
+        if (initialization === 'empty-product') {
           return { value: [] as unknown[] as Tuple, done: false };
         }
 
-        for (let index = 1; index < sources.length; index++) {
-          const pool: unknown[] = [];
-          let step = sources[index].next();
-
-          while (!step.done) {
-            pool.push(step.value);
-            step = sources[index].next();
-          }
-
-          pools.push(pool);
-        }
-
-        if (pools.some(pool => pool.length === 0)) {
+        if (initialization === 'finished') {
           return { value: undefined, done: true };
         }
-
-        const step = sources[0].next();
-
-        if (step.done) {
-          return { value: undefined, done: true };
-        }
-
-        firstValue = step.value;
-
-        for (let index = 0; index < pools.length; index++) {
-          indices.push(0);
-        }
       }
 
-      const tuple = new Array(sources.length);
-      tuple[0] = firstValue;
-
-      for (let index = 0; index < indices.length; index++) {
-        tuple[index + 1] = pools[index][indices[index]];
-      }
-
-      // Advance the odometer; when it wraps all the way, pull the next
-      // element from the first source.
-      let position = indices.length - 1;
-
-      while (position >= 0) {
-        indices[position]++;
-
-        if (indices[position] < pools[position].length) {
-          break;
-        }
-
-        indices[position] = 0;
-        position--;
-      }
-
-      if (position < 0) {
-        const step = sources[0].next();
-
-        if (step.done) {
-          state = 'done';
-        } else {
-          firstValue = step.value;
-        }
-      }
-
-      return { value: tuple as Tuple, done: false };
+      const tuple = createTuple();
+      advance();
+      return { value: tuple, done: false };
     },
     () => {
       for (const source of sources) {
